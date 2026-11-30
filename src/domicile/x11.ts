@@ -43,10 +43,14 @@ export async function setupX11(domicile: Domicile) {
  *
  * A Gecko app (`gecko`: Zotero, Firefox, Thunderbird, any fork; the launcher
  * tells them by the `libxul.so` in their package) is sent to X11 outright.
- * Drawing natively on Wayland inside Domicile, Gecko made GPU memory run away
- * at ~600 MB/s within a minute or two (a Domicile bug: the engine keeps the
- * buffers), taking the whole system out of memory; through the X11 bridge it
- * stays flat. `GDK_BACKEND=x11`, since packages such as nixpkgs' Zotero export
+ * Zotero drawing natively on Wayland in a nested Domicile made GPU memory
+ * (amdgpu GTT) run away until the system ran out of memory. The cause is
+ * unknown: it also happened once on Domicile's stock shell, and not in 8
+ * minutes on GNOME. Through the X11 bridge Zotero stayed flat for 3 minutes.
+ * Only Zotero has been seen to do this (Firefox was flat for 4 minutes, too
+ * short to clear it); the other Gecko apps go to X11 as a precaution.
+ *
+ * `GDK_BACKEND=x11`, since packages such as nixpkgs' Zotero export
  * `MOZ_ENABLE_WAYLAND=1` in their own wrapper. The cost is X11's 1x
  * rendering, scaled up on a HiDPI screen.
  */

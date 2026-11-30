@@ -80,9 +80,9 @@ function commandFor(e: DesktopEntry): string[] {
 
 /**
  * Commands of Gecko apps (Zotero, Firefox, Thunderbird, any fork), told by the
- * `libxul.so` their package ships rather than by name: they go to the X11
- * bridge (`withX11`), since drawing natively on Wayland inside Domicile they
- * made GPU memory run away.
+ * `libxul.so` their package ships rather than by name. They go to the X11
+ * bridge: Zotero because GPU memory ran away when it drew natively on Wayland
+ * in a nested Domicile, the rest as a precaution (see `withX11`).
  */
 let geckoCommands = new Set<string>()
 async function findGecko(domicile: Domicile, apps: readonly DesktopEntry[]): Promise<Set<string>> {

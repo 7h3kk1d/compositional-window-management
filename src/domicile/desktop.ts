@@ -369,11 +369,11 @@ export function closeApp(appId: string) {
 /**
  * Tells the compositor where each window is drawn, as Domicile asks of a
  * shell: the `<app>`'s box in page pixels (the client draws at that monitor's
- * scale), or an empty box for a window the page does not draw (a 1px helper,
- * a pane in a tab not shown, a popup of either). A window left unreported
- * draws unthrottled, and the engine held every buffer it drew: Zotero's hidden
- * helper filled 32 GB of GPU memory in minutes. Reported empty, a client is
- * suspended and gets one frame callback a second until it has a box again.
+ * scale; unreported, at the densest monitor's), or an empty box for a window
+ * the page does not draw (a 1px helper, a pane in a tab not shown, a popup of
+ * either). Reported empty, a client is suspended and gets one frame callback
+ * a second until it has a box again. This did not stop Zotero's GPU memory
+ * runaway (see `withX11`).
  */
 function reportBounds(domicile: Domicile): () => void {
   const sent = new Map<string, string>()
