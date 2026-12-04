@@ -2,10 +2,10 @@ import { useDraggable, useDroppable } from '@dnd-kit/core'
 import { useCallback, useEffect, useRef } from 'react'
 import { indexFromPoint } from '../dnd/dropAdapters'
 import type { DropData } from '../dnd/resolveDrop'
-import { refCounts, removeSlot, setViewState, slotView } from '@cwm/core'
+import { projectDrop, refCounts, removeSlot, setViewState, slotView } from '@cwm/core'
 import { pathKey } from '@cwm/core'
 import type { Container, Path, Slot } from '@cwm/core'
-import { Child, FrameControls, MirrorBadge, Title, useDropAdapter, type ViewProps } from './NodeView'
+import { Child, FrameControls, MirrorBadge, Title, useDropAdapter, useDropCandidates, type ViewProps } from './NodeView'
 import { displayTitle } from '@cwm/core'
 import { useWsStore, useWs, viewInfo } from '../workspace'
 
@@ -23,6 +23,24 @@ export function TabsView({ container, path, depth }: ViewProps) {
   const activeNode = useWsStore((s) => (active ? s.doc.nodes[active.nodeId] : undefined))
 
   useDropAdapter(path, (x, y) => ({ index: indexFromPoint(stripRef.current, `[data-slot-in="${key}"]`, x, y, 'x') }))
+  // Each index, laid out: the tabs as they'd be after the drop, at today's
+  // widths (the dragged tab keeps its own; one from elsewhere gets the average).
+  useDropCandidates(path, (dropped, { mirror }) => {
+    const strip = stripRef.current
+    if (!strip) return []
+    const widths = new Map<string, number>()
+    strip.querySelectorAll<HTMLElement>(`[data-slot-in="${key}"]`).forEach((t) => widths.set(t.dataset.slot ?? '', t.offsetWidth))
+    const avg = widths.size ? [...widths.values()].reduce((a, b) => a + b, 0) / widths.size : NEW_TAB_PX
+    const newW = widths.get(dropped.slotId) ?? avg
+    const r = strip.getBoundingClientRect()
+    return Array.from({ length: container.slots.length + 1 }, (_, index) => {
+      const { slots, at } = projectDrop(container, dropped, index, { mirror })
+      const w = (i: number) => (i === at ? newW : (widths.get(slots[i].id) ?? avg))
+      let left = r.left - strip.scrollLeft
+      for (let i = 0; i < at; i++) left += w(i)
+      return { placement: { index }, rect: { left, top: r.top, width: w(at), height: r.height } }
+    })
+  })
 
   return (
     <div className="tabs-view">
@@ -61,6 +79,8 @@ export function TabsView({ container, path, depth }: ViewProps) {
     </div>
   )
 }
+
+const NEW_TAB_PX = 120
 
 function Tab({ container, slot, path, active }: { container: Container; slot: Slot; path: Path; active: boolean }) {
   const ws = useWs()
@@ -112,6 +132,7 @@ function Tab({ container, slot, path, active }: { container: Container; slot: Sl
       role="tab"
       aria-selected={active}
       data-slot-in={pathKey(path)}
+      data-slot={slot.id}
       className={`tab ${active ? 'active' : ''} ${focused ? 'focused' : ''} ${drag.isDragging ? 'dragging' : ''} ${
         drop.isOver && !drag.isDragging ? 'drop-hover' : ''
       }`}

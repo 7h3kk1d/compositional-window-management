@@ -5,7 +5,7 @@
  */
 import type { Edge } from '@cwm/core'
 import type { NodeId, Path, SlotId } from '@cwm/core'
-import type { DropPlacement } from './dropAdapters'
+import { closestCandidate, type DropPlacement } from './dropAdapters'
 import type { Workspace } from '../workspace'
 import { pathKey } from '@cwm/core'
 
@@ -83,7 +83,24 @@ function overTabBar(ws: Workspace, x: number, y: number) {
   return ws.root().elementsFromPoint(x, y).some((el) => el.closest('.tab-bar'))
 }
 
-export function resolveDrop(ws: Workspace, over: DropData, rect: Rect, x: number, y: number): DropIntent {
+/**
+ * Where a drop into the container at `path` goes, and where the window would
+ * land: the view's nearest candidate if it offers any, else its adapter's
+ * placement (shown as `fallback`).
+ */
+function placeIn(ws: Workspace, path: Path, x: number, y: number, drag: DragContext, fallback: Rect): { placement: DropPlacement; rect: Rect } {
+  const key = pathKey(path)
+  const best = closestCandidate(ws.dropCandidates.get(key)?.(drag.dragged, { mirror: drag.mirror }) ?? [], x, y)
+  return best ?? { placement: ws.dropAdapters.get(key)?.(x, y) ?? {}, rect: fallback }
+}
+
+/** What is being dragged, and whether dropping it mirrors instead of moving. */
+export interface DragContext {
+  dragged: DragData
+  mirror: boolean
+}
+
+export function resolveDrop(ws: Workspace, over: DropData, rect: Rect, x: number, y: number, drag: DragContext): DropIntent {
   if (over.kind === 'edge') {
     // copy into a plain object: DOMRect fields are prototype getters, which `...` would drop
     const r = ws.rootEl?.querySelector(':scope > .workspace > .frame')?.getBoundingClientRect() ?? rect
@@ -103,27 +120,14 @@ export function resolveDrop(ws: Workspace, over: DropData, rect: Rect, x: number
       }
     }
     // reorder within the tab strip
-    const placement = ws.dropAdapters.get(pathKey(over.parentPath))?.(x, y) ?? {}
     const bar = fx <= 0.5 ? rect.left - 1 : rect.left + rect.width - 2
-    return {
-      kind: 'into',
-      containerId: over.parentId,
-      path: over.parentPath,
-      placement,
-      rect: { left: bar, top: rect.top, width: 3, height: rect.height },
-      label: 'Reorder',
-    }
+    const { placement, rect: lands } = placeIn(ws, over.parentPath, x, y, drag, { left: bar, top: rect.top, width: 3, height: rect.height })
+    return { kind: 'into', containerId: over.parentId, path: over.parentPath, placement, rect: lands, label: 'Reorder' }
   }
   const edge = over.edges?.length === 0 || overTabBar(ws, x, y) ? null : edgeZone(rect, x, y, over.edges)
   if (over.kind === 'leaf' && !edge) {
-    return {
-      kind: 'into',
-      containerId: over.parentId,
-      path: over.parentPath,
-      placement: ws.dropAdapters.get(pathKey(over.parentPath))?.(x, y) ?? {},
-      rect,
-      label: 'Move here',
-    }
+    const { placement, rect: lands } = placeIn(ws, over.parentPath, x, y, drag, rect)
+    return { kind: 'into', containerId: over.parentId, path: over.parentPath, placement, rect: lands, label: 'Move here' }
   }
   if (edge)
     return {
@@ -134,12 +138,6 @@ export function resolveDrop(ws: Workspace, over: DropData, rect: Rect, x: number
       label: `Split beside “${over.title}”`,
     }
   if (over.kind !== 'container') throw new Error('unreachable')
-  return {
-    kind: 'into',
-    containerId: over.containerId,
-    path: over.path,
-    placement: ws.dropAdapters.get(pathKey(over.path))?.(x, y) ?? {},
-    rect,
-    label: `Into “${over.title}”`,
-  }
+  const { placement, rect: lands } = placeIn(ws, over.path, x, y, drag, rect)
+  return { kind: 'into', containerId: over.containerId, path: over.path, placement, rect: lands, label: `Into “${over.title}”` }
 }

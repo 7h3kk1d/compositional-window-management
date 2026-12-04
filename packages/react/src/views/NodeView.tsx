@@ -1,13 +1,13 @@
 import { useDraggable, useDroppable } from '@dnd-kit/core'
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
-import type { DropAdapter } from '../dnd/dropAdapters'
+import type { DropAdapter, DropCandidates } from '../dnd/dropAdapters'
 import type { DropData } from '../dnd/resolveDrop'
 import { refCounts, removeSlot, rename, setLeafData, setViewAt, viewAt, type Edge } from '@cwm/core'
 import { pathKey } from '@cwm/core'
 import { MAX_DEPTH, placementIdAt, type Container, type Leaf, type NodeId, type Path, type Slot, type ViewType } from '@cwm/core'
 import { displayTitle, isAutoTitled } from '@cwm/core'
 import { splitEdgesIn } from './viewInfo'
-import { useWsStore, useWs, viewInfo, type ViewProps } from '../workspace'
+import { useWsStore, useWs, viewInfo, type ViewProps, type Workspace } from '../workspace'
 import { CustomView } from './CustomView'
 
 export type { ViewProps }
@@ -357,18 +357,36 @@ function ContainerBody({
   )
 }
 
-/** Register how a drop maps into this container's view semantics. */
-export function useDropAdapter(path: Path, adapter: DropAdapter) {
+/** Register a per-container callback in one of the workspace's maps, keeping the latest closure. */
+function useRegistered<F extends (...args: never[]) => unknown>(map: (ws: Workspace) => Map<string, F>, path: Path, fn: F) {
   const ws = useWs()
-  const ref = useRef(adapter)
-  ref.current = adapter
+  const ref = useRef(fn)
+  ref.current = fn
   const key = pathKey(path)
   useEffect(() => {
-    ws.dropAdapters.set(key, (x, y) => ref.current(x, y))
+    const m = map(ws)
+    m.set(key, ((...args: Parameters<F>) => ref.current(...args)) as F)
     return () => {
-      ws.dropAdapters.delete(key)
+      m.delete(key)
     }
-  }, [ws, key])
+  }, [ws, key, map])
+}
+
+const adaptersOf = (ws: Workspace) => ws.dropAdapters
+const candidatesOf = (ws: Workspace) => ws.dropCandidates
+
+/** Register how a drop maps into this container's view semantics. */
+export function useDropAdapter(path: Path, adapter: DropAdapter) {
+  useRegistered(adaptersOf, path, adapter)
+}
+
+/**
+ * Register the placements this container offers a dragged window, each laid
+ * out as it would be after the drop (see `DropCandidates`). Takes precedence
+ * over `useDropAdapter`; return [] to fall back to it.
+ */
+export function useDropCandidates(path: Path, candidates: DropCandidates) {
+  useRegistered(candidatesOf, path, candidates)
 }
 
 /** Helper for views: render the child behind a slot. */

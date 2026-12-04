@@ -17,7 +17,7 @@ import {
   type WorkspaceState,
   type WorkspaceStore,
 } from '@cwm/core'
-import type { DropAdapter } from './dnd/dropAdapters'
+import type { DropAdapter, DropCandidates } from './dnd/dropAdapters'
 import type { ContentKind } from './content/registry'
 import type { Ctx, Item } from './commands/commands'
 
@@ -163,6 +163,8 @@ export interface Workspace {
   pages: Registry<CommandPage>
   /** How a drop at a screen point maps into each rendered container (by path key). */
   dropAdapters: Map<string, DropAdapter>
+  /** The placements each rendered container offers a dragged window, laid out (by path key). Preferred over `dropAdapters`. */
+  dropCandidates: Map<string, DropCandidates>
   /** Last measured size of each rendered canvas (to place new windows at its center). */
   canvasSizes: Map<string, { w: number; h: number }>
   /** The workspace's root element (`.cwm-root`), once rendered. */
@@ -199,6 +201,7 @@ export function createWorkspace(opts: WorkspaceOptions): Workspace {
     commands: new Registry(opts.commands ?? []),
     pages: new Registry(opts.pages ?? []),
     dropAdapters: new Map(),
+    dropCandidates: new Map(),
     canvasSizes: new Map(),
     rootEl: null,
     regionsOf: (view) => ws.views.get(view)?.regions,
