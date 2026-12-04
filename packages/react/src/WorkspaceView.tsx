@@ -147,10 +147,14 @@ function WorkspaceInner({ ws, keyboard, className, children }: WorkspaceProps) {
 
   const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 4 } }))
 
+  // mirroring is semantic: content that can't be shown twice is moved instead
+  const mirrors = (e: DragMoveEvent | DragEndEvent, src: DragData) =>
+    (alt.current || (e.activatorEvent as PointerEvent).altKey) && ws.mirrorable(src.nodeId)
   const intentOf = (e: DragMoveEvent | DragEndEvent): DropIntent | null => {
-    if (!e.over?.data.current) return null
+    const src = e.active.data.current as DragData | undefined
+    if (!src || !e.over?.data.current) return null
     const { x, y } = pointerOf(e)
-    return resolveDrop(ws, e.over.data.current as DropData, e.over.rect, x, y)
+    return resolveDrop(ws, e.over.data.current as DropData, e.over.rect, x, y, { dragged: src, mirror: mirrors(e, src) })
   }
   const onDragStart = (e: DragStartEvent) => setDragging(e.active.data.current as DragData)
   const onDragMove = (e: DragMoveEvent) => setHint(intentOf(e))
@@ -160,8 +164,7 @@ function WorkspaceInner({ ws, keyboard, className, children }: WorkspaceProps) {
     const src = e.active.data.current as DragData | undefined
     const intent = intentOf(e)
     if (!src || !intent) return
-    // mirroring is semantic: content that can't be shown twice is moved instead
-    const asMirror = (alt.current || (e.activatorEvent as PointerEvent).altKey) && ws.mirrorable(src.nodeId)
+    const asMirror = mirrors(e, src)
     let focus: Path | null = null
     ws.act((d) => {
       // the dragged placement's view goes with it (moved, mirrored, or split)
